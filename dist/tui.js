@@ -14,37 +14,74 @@ var windowLength = {
   five_hour: 5 * 60 * 60000,
   week: 7 * 24 * 60 * 60000
 };
+var windowLabels = {
+  five_hour: "5h",
+  week: "7d",
+  month: "30d"
+};
+var providerLabels = {
+  openai: { full: "OpenAI", short: "GPT" },
+  "opencode-go": { full: "Go", short: "Go" }
+};
 var layouts = [
   { barWidth: 10, reset: true, shortLabels: false, tight: false },
   { barWidth: 0, reset: true, shortLabels: false, tight: false },
   { barWidth: 0, reset: true, shortLabels: true, tight: false },
-  { barWidth: 0, reset: true, shortLabels: true, tight: true }
+  { barWidth: 0, reset: true, shortLabels: true, tight: true },
+  { barWidth: 0, reset: false, shortLabels: true, tight: false }
 ];
 var partialBlocks = ["", "\u258F", "\u258E", "\u258D", "\u258C", "\u258B", "\u258A", "\u2589"];
-function usageSegments(snapshot, now, room, compactFallback = false) {
+function usageSegments(snapshot, now, room, options = {}) {
   if (!snapshot)
-    return [{ text: "OpenAI usage \u2026", role: "muted" }];
-  if (snapshot.state !== "ready") {
-    const message = room > 0 ? snapshot.message.slice(0, room) : snapshot.message;
-    return [{ text: message, role: "warning" }];
+    return [{ text: "Usage \u2026", role: "muted" }];
+  const active = options.activeProvider;
+  const current = active ? snapshot.providers.find((provider) => provider.provider === active) : undefined;
+  if (options.focusActive && current && current.state !== "ready") {
+    const message = current.message || snapshot.message || "Usage unavailable";
+    return [{ text: room > 0 ? message.slice(0, room) : message, role: "warning" }];
   }
-  const availableLayouts = compactFallback ? [...layouts, { barWidth: 0, reset: false, shortLabels: true, tight: false }] : layouts;
-  const candidates = availableLayouts.map((layout) => snapshot.windows.flatMap((window, index) => [
-    ...index > 0 ? [{ text: layout.tight ? "|" : " | ", role: "muted" }] : [],
-    ...windowSegments(window, now, layout)
-  ]));
-  const suffix = snapshot.stale ? [{ text: " ~", role: "warning" }] : [];
-  const selected = room > 0 ? candidates.find((candidate) => widthOf([...candidate, ...suffix]) <= room) : undefined;
-  if (compactFallback && !selected)
+  const ready = snapshot.providers.filter((provider) => provider.state === "ready");
+  if (ready.length === 0) {
+    const message = current?.message || snapshot.message || "Usage unavailable";
+    return [{ text: room > 0 ? message.slice(0, room) : message, role: "warning" }];
+  }
+  const ordered = active ? [
+    ...ready.filter((provider) => provider.provider === active),
+    ...ready.filter((provider) => provider.provider !== active)
+  ] : ready;
+  const groups = ordered.length > 1 ? [ordered, ordered.slice(0, 1)] : [ordered];
+  const candidates = groups.flatMap((group) => layouts.map((layout) => providerGroups(group, now, layout)));
+  const selected = room > 0 ? candidates.find((candidate) => widthOf(candidate) <= room) : undefined;
+  if (options.compactFallback && !selected)
     return [];
-  const segments = [...selected ?? candidates.at(-1) ?? [], ...suffix];
+  const segments = selected ?? candidates.at(-1) ?? [];
   return room > 0 ? fitSegments(segments, room) : segments;
 }
+function providerGroups(providers, now, layout) {
+  return providers.flatMap((provider, index) => [
+    ...index > 0 ? [{ text: layout.tight ? "  " : " \xB7 ", role: "muted" }] : [],
+    ...providerSegments(provider, now, layout)
+  ]);
+}
+function providerSegments(provider, now, layout) {
+  const label = providerLabels[provider.provider];
+  const segments = [
+    { text: layout.shortLabels ? label.short : label.full, role: "muted" },
+    { text: " ", role: "muted" }
+  ];
+  provider.windows.forEach((window, index) => {
+    if (index > 0)
+      segments.push({ text: layout.tight ? "|" : " | ", role: "muted" });
+    segments.push(...windowSegments(window, now, layout));
+  });
+  if (provider.stale)
+    segments.push({ text: " ~", role: "warning" });
+  return segments;
+}
 function windowSegments(window, now, layout) {
-  const name = window.id === "five_hour" ? "5h" : "7d";
-  const title = layout.shortLabels || window.id === "week" ? name : `OpenAI ${name}`;
+  const name = windowLabels[window.id];
   const tone = window.percentRemaining < 20 ? "error" : window.percentRemaining < 50 ? "warning" : "success";
-  const segments = [{ text: title, role: "muted" }];
+  const segments = [{ text: name, role: "muted" }];
   if (layout.barWidth > 0) {
     segments.push({ text: " ", role: "muted" }, ...barSegments(window, now, layout.barWidth, tone));
   }
@@ -63,7 +100,8 @@ function barSegments(window, now, width, tone) {
   const filledUnits = width * 8 - usedUnits;
   const fullCells = Math.floor(filledUnits / 8);
   const partialUnits = filledUnits % 8;
-  const evenLeft = window.resetAt === null ? undefined : (window.resetAt - now) / windowLength[window.id] * 100;
+  const length = windowLength[window.id];
+  const evenLeft = window.resetAt === null || length === undefined ? undefined : (window.resetAt - now) / length * 100;
   const marker = evenLeft !== undefined && evenLeft > 0 && evenLeft < 100 ? Math.max(0, Math.min(width - 1, Math.round(evenLeft / 100 * width))) : undefined;
   return Array.from({ length: width }, (_, index) => {
     if (index === marker) {
@@ -127,25 +165,39 @@ var UsageRpc = Rpc.define({
       output: {
         type: "object",
         properties: {
-          state: { type: "string", enum: ["ready", "missing", "error"] },
-          windows: {
+          providers: {
             type: "array",
             items: {
               type: "object",
               properties: {
-                id: { type: "string", enum: ["five_hour", "week"] },
-                percentRemaining: { type: "number", minimum: 0, maximum: 100 },
-                resetAt: { type: ["number", "null"] }
+                provider: { type: "string", enum: ["openai", "opencode-go"] },
+                state: { type: "string", enum: ["ready", "missing", "error"] },
+                windows: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string", enum: ["five_hour", "week", "month"] },
+                      percentRemaining: { type: "number", minimum: 0, maximum: 100 },
+                      resetAt: { type: ["number", "null"] }
+                    },
+                    required: ["id", "percentRemaining", "resetAt"],
+                    additionalProperties: false
+                  }
+                },
+                stale: { type: "boolean" },
+                message: { type: "string" }
               },
-              required: ["id", "percentRemaining", "resetAt"],
+              required: ["provider", "state", "windows", "stale", "message"],
               additionalProperties: false
             }
           },
+          state: { type: "string", enum: ["ready", "missing", "error"] },
           checkedAt: { type: ["number", "null"] },
           stale: { type: "boolean" },
           message: { type: "string" }
         },
-        required: ["state", "windows", "checkedAt", "stale", "message"],
+        required: ["providers", "state", "checkedAt", "stale", "message"],
         additionalProperties: false
       }
     }
@@ -157,13 +209,26 @@ function isUsageSnapshot(value) {
     return false;
   if (value.state !== "ready" && value.state !== "missing" && value.state !== "error")
     return false;
-  if (!Array.isArray(value.windows) || typeof value.stale !== "boolean")
+  if (!Array.isArray(value.providers) || typeof value.stale !== "boolean")
     return false;
   if (typeof value.message !== "string")
     return false;
   if (value.checkedAt !== null && !isFiniteNumber(value.checkedAt))
     return false;
-  return value.windows.every((window) => isRecord(window) && (window.id === "five_hour" || window.id === "week") && isFiniteNumber(window.percentRemaining) && window.percentRemaining >= 0 && window.percentRemaining <= 100 && (window.resetAt === null || isFiniteNumber(window.resetAt)));
+  return value.providers.every(isUsageProviderSnapshot);
+}
+function isUsageProviderSnapshot(value) {
+  if (!isRecord(value))
+    return false;
+  if (value.provider !== "openai" && value.provider !== "opencode-go")
+    return false;
+  if (value.state !== "ready" && value.state !== "missing" && value.state !== "error")
+    return false;
+  if (!Array.isArray(value.windows) || typeof value.stale !== "boolean")
+    return false;
+  if (typeof value.message !== "string")
+    return false;
+  return value.windows.every((window) => isRecord(window) && (window.id === "five_hour" || window.id === "week" || window.id === "month") && isFiniteNumber(window.percentRemaining) && window.percentRemaining >= 0 && window.percentRemaining <= 100 && (window.resetAt === null || isFiniteNumber(window.resetAt)));
 }
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -216,15 +281,19 @@ var tui_default = Plugin.define({
           if (!disposed && snapshot()?.state === "ready") {
             setSnapshot((previous) => previous ? {
               ...previous,
-              stale: true
+              stale: true,
+              providers: previous.providers.map((provider) => provider.state === "ready" ? {
+                ...provider,
+                stale: true
+              } : provider)
             } : previous);
           } else if (!disposed && !snapshot()) {
             setSnapshot({
+              providers: [],
               state: "error",
-              windows: [],
               checkedAt: null,
               stale: false,
-              message: "OpenAI usage unavailable"
+              message: "Usage unavailable"
             });
           }
         } finally {
@@ -272,7 +341,19 @@ var tui_default = Plugin.define({
           return theme.text.muted;
         return theme.text.muted;
       };
-      const segments = () => usageSegments(snapshot(), now(), room(), props.sessionID !== undefined);
+      const activeProvider = () => {
+        const providerID = context.ui.model.current()?.providerID;
+        if (providerID === "opencode-go")
+          return "opencode-go";
+        if (providerID === "openai")
+          return "openai";
+        return;
+      };
+      const segments = () => usageSegments(snapshot(), now(), room(), {
+        compactFallback: props.sessionID !== undefined,
+        activeProvider: activeProvider(),
+        focusActive: props.sessionID !== undefined
+      });
       return (() => {
         var _el$ = _$createElement("box"), _el$2 = _$createElement("text");
         _$insertNode(_el$, _el$2);

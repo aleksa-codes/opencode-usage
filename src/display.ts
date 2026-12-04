@@ -1,4 +1,4 @@
-import type { UsageSnapshot, UsageWindow } from "./rpc.js"
+import type { UsageProviderId, UsageProviderSnapshot, UsageSnapshot, UsageWindow } from "./rpc.js"
 
 export type SegmentRole = "muted" | "success" | "warning" | "error" | "marker" | "track"
 type BarTone = Extract<SegmentRole, "success" | "warning" | "error">
@@ -9,16 +9,35 @@ export interface Segment {
   background?: BarTone | "track"
 }
 
-const windowLength = {
+interface Layout {
+  barWidth: number
+  reset: boolean
+  shortLabels: boolean
+  tight: boolean
+}
+
+const windowLength: Partial<Record<UsageWindow["id"], number>> = {
   five_hour: 5 * 60 * 60_000,
   week: 7 * 24 * 60 * 60_000,
 }
 
-const layouts = [
+const windowLabels: Record<UsageWindow["id"], string> = {
+  five_hour: "5h",
+  week: "7d",
+  month: "30d",
+}
+
+const providerLabels: Record<UsageProviderId, { full: string; short: string }> = {
+  openai: { full: "OpenAI", short: "GPT" },
+  "opencode-go": { full: "Go", short: "Go" },
+}
+
+const layouts: Layout[] = [
   { barWidth: 10, reset: true, shortLabels: false, tight: false },
   { barWidth: 0, reset: true, shortLabels: false, tight: false },
   { barWidth: 0, reset: true, shortLabels: true, tight: false },
   { barWidth: 0, reset: true, shortLabels: true, tight: true },
+  { barWidth: 0, reset: false, shortLabels: true, tight: false },
 ]
 const partialBlocks = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"]
 
@@ -26,43 +45,78 @@ export function usageSegments(
   snapshot: UsageSnapshot | undefined,
   now: number,
   room: number,
-  compactFallback = false
+  options: {
+    compactFallback?: boolean
+    activeProvider?: UsageProviderId
+    focusActive?: boolean
+  } = {}
 ): Segment[] {
-  if (!snapshot) return [{ text: "OpenAI usage …", role: "muted" as const }]
-  if (snapshot.state !== "ready") {
-    const message = room > 0 ? snapshot.message.slice(0, room) : snapshot.message
-    return [{ text: message, role: "warning" as const }]
+  if (!snapshot) return [{ text: "Usage …", role: "muted" as const }]
+
+  const active = options.activeProvider
+  const current = active
+    ? snapshot.providers.find((provider) => provider.provider === active)
+    : undefined
+  if (options.focusActive && current && current.state !== "ready") {
+    const message = current.message || snapshot.message || "Usage unavailable"
+    return [{ text: room > 0 ? message.slice(0, room) : message, role: "warning" as const }]
   }
 
-  const availableLayouts = compactFallback
-    ? [...layouts, { barWidth: 0, reset: false, shortLabels: true, tight: false }]
-    : layouts
-  const candidates = availableLayouts.map((layout) =>
-    snapshot.windows.flatMap((window, index) => [
-      ...(index > 0 ? [{ text: layout.tight ? "|" : " | ", role: "muted" as const }] : []),
-      ...windowSegments(window, now, layout),
-    ])
+  const ready = snapshot.providers.filter((provider) => provider.state === "ready")
+  if (ready.length === 0) {
+    const message = current?.message || snapshot.message || "Usage unavailable"
+    return [{ text: room > 0 ? message.slice(0, room) : message, role: "warning" as const }]
+  }
+
+  const ordered = active
+    ? [
+        ...ready.filter((provider) => provider.provider === active),
+        ...ready.filter((provider) => provider.provider !== active),
+      ]
+    : ready
+  const groups = ordered.length > 1 ? [ordered, ordered.slice(0, 1)] : [ordered]
+  const candidates = groups.flatMap((group) =>
+    layouts.map((layout) => providerGroups(group, now, layout))
   )
-  const suffix = snapshot.stale ? [{ text: " ~", role: "warning" as const }] : []
-  const selected =
-    room > 0
-      ? candidates.find((candidate) => widthOf([...candidate, ...suffix]) <= room)
-      : undefined
-  if (compactFallback && !selected) return []
-  const segments = [...(selected ?? candidates.at(-1) ?? []), ...suffix]
+  const selected = room > 0 ? candidates.find((candidate) => widthOf(candidate) <= room) : undefined
+  if (options.compactFallback && !selected) return []
+
+  const segments = selected ?? candidates.at(-1) ?? []
   return room > 0 ? fitSegments(segments, room) : segments
 }
 
-function windowSegments(
-  window: UsageWindow,
+function providerGroups(
+  providers: UsageProviderSnapshot[],
   now: number,
-  layout: (typeof layouts)[number]
+  layout: Layout
 ): Segment[] {
-  const name = window.id === "five_hour" ? "5h" : "7d"
-  const title = layout.shortLabels || window.id === "week" ? name : `OpenAI ${name}`
+  return providers.flatMap((provider, index) => [
+    ...(index > 0 ? [{ text: layout.tight ? "  " : " · ", role: "muted" as const }] : []),
+    ...providerSegments(provider, now, layout),
+  ])
+}
+
+function providerSegments(provider: UsageProviderSnapshot, now: number, layout: Layout): Segment[] {
+  const label = providerLabels[provider.provider]
+  const segments: Segment[] = [
+    { text: layout.shortLabels ? label.short : label.full, role: "muted" },
+    { text: " ", role: "muted" },
+  ]
+
+  provider.windows.forEach((window, index) => {
+    if (index > 0) segments.push({ text: layout.tight ? "|" : " | ", role: "muted" })
+    segments.push(...windowSegments(window, now, layout))
+  })
+
+  if (provider.stale) segments.push({ text: " ~", role: "warning" })
+  return segments
+}
+
+function windowSegments(window: UsageWindow, now: number, layout: Layout): Segment[] {
+  const name = windowLabels[window.id]
   const tone =
     window.percentRemaining < 20 ? "error" : window.percentRemaining < 50 ? "warning" : "success"
-  const segments: Segment[] = [{ text: title, role: "muted" }]
+  const segments: Segment[] = [{ text: name, role: "muted" }]
 
   if (layout.barWidth > 0) {
     segments.push({ text: " ", role: "muted" }, ...barSegments(window, now, layout.barWidth, tone))
@@ -84,8 +138,11 @@ function barSegments(window: UsageWindow, now: number, width: number, tone: BarT
   const filledUnits = width * 8 - usedUnits
   const fullCells = Math.floor(filledUnits / 8)
   const partialUnits = filledUnits % 8
+  const length = windowLength[window.id]
   const evenLeft =
-    window.resetAt === null ? undefined : ((window.resetAt - now) / windowLength[window.id]) * 100
+    window.resetAt === null || length === undefined
+      ? undefined
+      : ((window.resetAt - now) / length) * 100
   const marker =
     evenLeft !== undefined && evenLeft > 0 && evenLeft < 100
       ? Math.max(0, Math.min(width - 1, Math.round((evenLeft / 100) * width)))

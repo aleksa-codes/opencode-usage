@@ -1,7 +1,7 @@
 # OpenCode Usage
 
-OpenCode V2 plugin that displays ChatGPT quota in the terminal. The server
-reads the active OpenCode OAuth connection; the Solid TUI calls it via RPC.
+OpenCode V2 plugin that displays ChatGPT and OpenCode Go quota in the terminal.
+The server reads the active OpenCode integrations; the Solid TUI calls it via RPC.
 
 - Run `bun run typecheck` and `bun run format:check`. There is no standalone
   run, lint, or test script.

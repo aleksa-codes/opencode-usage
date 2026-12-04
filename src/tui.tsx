@@ -3,7 +3,13 @@ import { Plugin } from "@opencode/plugin/tui"
 import type { BoxRenderable } from "@opentui/core"
 import { For, createSignal, onCleanup } from "solid-js"
 import { usageSegments } from "./display.js"
-import { isUsageSnapshot, REFRESH_COOLDOWN_MS, UsageRpc, type UsageSnapshot } from "./rpc.js"
+import {
+  isUsageSnapshot,
+  REFRESH_COOLDOWN_MS,
+  UsageRpc,
+  type UsageProviderId,
+  type UsageSnapshot,
+} from "./rpc.js"
 
 export default Plugin.define({
   id: "opencode-usage.tui",
@@ -44,14 +50,24 @@ export default Plugin.define({
           }
         } catch (error) {
           if (!disposed && snapshot()?.state === "ready") {
-            setSnapshot((previous) => (previous ? { ...previous, stale: true } : previous))
+            setSnapshot((previous) =>
+              previous
+                ? {
+                    ...previous,
+                    stale: true,
+                    providers: previous.providers.map((provider) =>
+                      provider.state === "ready" ? { ...provider, stale: true } : provider
+                    ),
+                  }
+                : previous
+            )
           } else if (!disposed && !snapshot()) {
             setSnapshot({
+              providers: [],
               state: "error",
-              windows: [],
               checkedAt: null,
               stale: false,
-              message: "OpenAI usage unavailable",
+              message: "Usage unavailable",
             })
           }
         } finally {
@@ -110,7 +126,19 @@ export default Plugin.define({
         return theme.text.muted
       }
 
-      const segments = () => usageSegments(snapshot(), now(), room(), props.sessionID !== undefined)
+      const activeProvider = (): UsageProviderId | undefined => {
+        const providerID = context.ui.model.current()?.providerID
+        if (providerID === "opencode-go") return "opencode-go"
+        if (providerID === "openai") return "openai"
+        return undefined
+      }
+
+      const segments = () =>
+        usageSegments(snapshot(), now(), room(), {
+          compactFallback: props.sessionID !== undefined,
+          activeProvider: activeProvider(),
+          focusActive: props.sessionID !== undefined,
+        })
 
       return (
         <box

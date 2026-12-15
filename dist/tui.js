@@ -12,7 +12,8 @@ import { For, createSignal, onCleanup } from "solid-js";
 // src/display.ts
 var windowLength = {
   five_hour: 5 * 60 * 60000,
-  week: 7 * 24 * 60 * 60000
+  week: 7 * 24 * 60 * 60000,
+  month: 30 * 24 * 60 * 60000
 };
 var windowLabels = {
   five_hour: "5h",

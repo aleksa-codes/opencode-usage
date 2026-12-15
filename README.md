@@ -91,7 +91,8 @@ Once signed in, look for quota on the home screen and in the session footer.
   no quota data, the session footer shows that provider's message instead of the
   other provider's numbers.
 - OpenAI shows 5-hour and weekly windows. OpenCode Go adds a monthly window. The
-  monthly bar has no pacing marker because a billing month is not a fixed length.
+  monthly pacing marker approximates a 30-day cycle because a billing month is not a
+  fixed length.
 - Bar markers use the theme's background color and help pace usage until reset.
   Credentials come from OpenCode's integration API; OpenCode handles OAuth refresh.
 - OpenAI's usage endpoint and OpenCode's Go usage endpoint are undocumented or

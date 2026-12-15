@@ -19,6 +19,8 @@ interface Layout {
 const windowLength: Partial<Record<UsageWindow["id"], number>> = {
   five_hour: 5 * 60 * 60_000,
   week: 7 * 24 * 60 * 60_000,
+  // Billing months vary in length; 30 days is close enough for pacing.
+  month: 30 * 24 * 60 * 60_000,
 }
 
 const windowLabels: Record<UsageWindow["id"], string> = {

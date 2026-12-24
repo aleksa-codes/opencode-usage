@@ -7,7 +7,7 @@ import { setProp as _$setProp } from "@opentui/solid";
 import { createElement as _$createElement } from "@opentui/solid";
 import { createComponent as _$createComponent } from "@opentui/solid";
 import { Plugin } from "@opencode/plugin/tui";
-import { For, createSignal, onCleanup } from "solid-js";
+import { For, createSignal, onCleanup, onSettled } from "solid-js";
 
 // src/display.ts
 var windowLength = {
@@ -278,7 +278,7 @@ var tui_default = Plugin.define({
             setSnapshot(result);
             setNow(Date.now());
           }
-        } catch (error) {
+        } catch {
           if (!disposed && snapshot()?.state === "ready") {
             setSnapshot((previous) => previous ? {
               ...previous,
@@ -310,21 +310,28 @@ var tui_default = Plugin.define({
           }
         }
       };
-      refresh();
-      const refreshAfterExecution = (event) => {
-        if (event.data.sessionID !== props.sessionID)
-          return;
-        refreshAfter = Date.now();
-        clearTimeout(refreshTimer);
-        refreshTimer = setTimeout(() => void refresh(), 1000);
-      };
-      const stopEvents = [context.data.on("session.execution.succeeded", refreshAfterExecution), context.data.on("session.execution.failed", refreshAfterExecution), context.data.on("session.execution.interrupted", refreshAfterExecution)];
-      const timer = setInterval(() => setNow(Date.now()), 60000);
-      const usageTimer = setInterval(() => void refresh(), 5 * 60000);
+      let stopEvents = [];
+      let timer;
+      let usageTimer;
+      onSettled(() => {
+        refresh();
+        const refreshAfterExecution = (event) => {
+          if (event.data.sessionID !== props.sessionID)
+            return;
+          refreshAfter = Date.now();
+          clearTimeout(refreshTimer);
+          refreshTimer = setTimeout(() => void refresh(), 1000);
+        };
+        stopEvents = [context.data.on("session.execution.succeeded", refreshAfterExecution), context.data.on("session.execution.failed", refreshAfterExecution), context.data.on("session.execution.interrupted", refreshAfterExecution)];
+        timer = setInterval(() => setNow(Date.now()), 60000);
+        usageTimer = setInterval(() => void refresh(), 5 * 60000);
+      });
       onCleanup(() => {
         disposed = true;
-        clearInterval(timer);
-        clearInterval(usageTimer);
+        if (timer)
+          clearInterval(timer);
+        if (usageTimer)
+          clearInterval(usageTimer);
         clearTimeout(refreshTimer);
         stopEvents.forEach((stop) => stop());
       });
@@ -355,6 +362,12 @@ var tui_default = Plugin.define({
         activeProvider: activeProvider(),
         focusActive: props.sessionID !== undefined
       });
+      const segmentStyle = (segment) => ({
+        fg: color(segment.role),
+        ...segment.background ? {
+          bg: segment.background === "track" ? theme.text.muted : color(segment.background)
+        } : {}
+      });
       return (() => {
         var _el$ = _$createElement("box"), _el$2 = _$createElement("text");
         _$insertNode(_el$, _el$2);
@@ -379,12 +392,7 @@ var tui_default = Plugin.define({
           children: (segment) => (() => {
             var _el$3 = _$createElement("span");
             _$insert(_el$3, () => segment.text);
-            _$effect((_$p) => _$setProp(_el$3, "style", {
-              fg: color(segment.role),
-              ...segment.background ? {
-                bg: segment.background === "track" ? theme.text.muted : color(segment.background)
-              } : {}
-            }, _$p));
+            _$effect((_$p) => _$setProp(_el$3, "style", segmentStyle(segment), _$p));
             return _el$3;
           })()
         }));

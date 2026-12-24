@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui"
 import type { BoxRenderable } from "@opentui/core"
-import { For, createSignal, onCleanup } from "solid-js"
+import { For, createSignal, onCleanup, onSettled } from "solid-js"
 import { usageSegments } from "./display.js"
 import {
   isUsageSnapshot,
@@ -48,7 +48,7 @@ export default Plugin.define({
             setSnapshot(result)
             setNow(Date.now())
           }
-        } catch (error) {
+        } catch {
           if (!disposed && snapshot()?.state === "ready") {
             setSnapshot((previous) =>
               previous
@@ -93,25 +93,31 @@ export default Plugin.define({
         }
       }
 
-      void refresh()
-      const refreshAfterExecution = (event: { data: { sessionID: string } }) => {
-        if (event.data.sessionID !== props.sessionID) return
-        refreshAfter = Date.now()
-        clearTimeout(refreshTimer)
-        refreshTimer = setTimeout(() => void refresh(), 1_000)
-      }
-      const stopEvents = [
-        context.data.on("session.execution.succeeded", refreshAfterExecution),
-        context.data.on("session.execution.failed", refreshAfterExecution),
-        context.data.on("session.execution.interrupted", refreshAfterExecution),
-      ]
-      const timer = setInterval(() => setNow(Date.now()), 60_000)
-      const usageTimer = setInterval(() => void refresh(), 5 * 60_000)
+      let stopEvents: Array<() => void> = []
+      let timer: ReturnType<typeof setInterval> | undefined
+      let usageTimer: ReturnType<typeof setInterval> | undefined
+
+      onSettled(() => {
+        void refresh()
+        const refreshAfterExecution = (event: { data: { sessionID: string } }) => {
+          if (event.data.sessionID !== props.sessionID) return
+          refreshAfter = Date.now()
+          clearTimeout(refreshTimer)
+          refreshTimer = setTimeout(() => void refresh(), 1_000)
+        }
+        stopEvents = [
+          context.data.on("session.execution.succeeded", refreshAfterExecution),
+          context.data.on("session.execution.failed", refreshAfterExecution),
+          context.data.on("session.execution.interrupted", refreshAfterExecution),
+        ]
+        timer = setInterval(() => setNow(Date.now()), 60_000)
+        usageTimer = setInterval(() => void refresh(), 5 * 60_000)
+      })
 
       onCleanup(() => {
         disposed = true
-        clearInterval(timer)
-        clearInterval(usageTimer)
+        if (timer) clearInterval(timer)
+        if (usageTimer) clearInterval(usageTimer)
         clearTimeout(refreshTimer)
         stopEvents.forEach((stop) => stop())
       })
@@ -140,6 +146,15 @@ export default Plugin.define({
           focusActive: props.sessionID !== undefined,
         })
 
+      const segmentStyle = (segment: ReturnType<typeof usageSegments>[number]) => ({
+        fg: color(segment.role),
+        ...(segment.background
+          ? {
+              bg: segment.background === "track" ? theme.text.muted : color(segment.background),
+            }
+          : {}),
+      })
+
       return (
         <box
           flexDirection="row"
@@ -156,23 +171,7 @@ export default Plugin.define({
         >
           <text wrapMode="none" selectable={false} flexShrink={0}>
             <For each={segments()}>
-              {(segment) => (
-                <span
-                  style={{
-                    fg: color(segment.role),
-                    ...(segment.background
-                      ? {
-                          bg:
-                            segment.background === "track"
-                              ? theme.text.muted
-                              : color(segment.background),
-                        }
-                      : {}),
-                  }}
-                >
-                  {segment.text}
-                </span>
-              )}
+              {(segment) => <span style={segmentStyle(segment)}>{segment.text}</span>}
             </For>
           </text>
         </box>

@@ -1,6 +1,6 @@
 import js from "@eslint/js"
 import prettier from "eslint-config-prettier/flat"
-import solid from "eslint-plugin-solid/configs/v2"
+import solid from "eslint-plugin-solid/configs/recommended"
 import { defineConfig, globalIgnores } from "eslint/config"
 import globals from "globals"
 import tseslint from "typescript-eslint"

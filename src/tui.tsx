@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui"
 import type { BoxRenderable } from "@opentui/core"
-import { For, createSignal, onCleanup, onSettled } from "solid-js"
+import { For, createSignal, onCleanup, onMount } from "solid-js"
 import { usageSegments } from "./display.js"
 import {
   isUsageSnapshot,
@@ -97,7 +97,7 @@ export default Plugin.define({
       let timer: ReturnType<typeof setInterval> | undefined
       let usageTimer: ReturnType<typeof setInterval> | undefined
 
-      onSettled(() => {
+      onMount(() => {
         void refresh()
         const refreshAfterExecution = (event: { data: { sessionID: string } }) => {
           if (event.data.sessionID !== props.sessionID) return

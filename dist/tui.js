@@ -7,7 +7,7 @@ import { setProp as _$setProp } from "@opentui/solid";
 import { createElement as _$createElement } from "@opentui/solid";
 import { createComponent as _$createComponent } from "@opentui/solid";
 import { Plugin } from "@opencode/plugin/tui";
-import { For, createSignal, onCleanup, onSettled } from "solid-js";
+import { For, createSignal, onCleanup, onMount } from "solid-js";
 
 // src/display.ts
 var windowLength = {
@@ -313,7 +313,7 @@ var tui_default = Plugin.define({
       let stopEvents = [];
       let timer;
       let usageTimer;
-      onSettled(() => {
+      onMount(() => {
         refresh();
         const refreshAfterExecution = (event) => {
           if (event.data.sessionID !== props.sessionID)

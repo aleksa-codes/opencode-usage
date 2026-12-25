@@ -1,18 +1,25 @@
 # OpenCode Usage
 
-A small OpenCode V2 TUI plugin showing **remaining ChatGPT and OpenCode Go quota**,
-in sessions and on the home screen. For the terminal interface, not the desktop app.
+A small OpenCode V2 plugin showing **remaining ChatGPT and OpenCode Go quota**
+in the terminal UI and in OpenCode Desktop.
 
 Based on [opencode-quota](https://github.com/slkiser/opencode-quota). This
-version keeps the limits in the status line without adding a sidebar.
+version keeps the limits inline without adding a sidebar.
 
-| Session                                                                | Home                                                                 |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| ![ChatGPT quota in the session prompt footer](docs/images/session.png) | ![ChatGPT quota in the home-screen status row](docs/images/home.png) |
+The terminal UI shows quota in sessions and on the home screen. OpenCode Desktop
+adds a quota card above the Home session list and a compact meter above the composer
+input. The screenshots below show both interfaces.
 
-The screenshots show the OpenAI view. OpenCode Go adds a third monthly window.
+| Interface    | Session                                                                                                            | Home                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| **Terminal** | ![ChatGPT quota in the session prompt footer](docs/images/session.png)                                             | ![ChatGPT quota in the home-screen status row](docs/images/home.png)   |
+| **Desktop**  | ![OpenCode Go quota meter with three windows and a hover card above the composer](docs/images/desktop-session.png) | ![Desktop usage card on the home screen](docs/images/desktop-home.png) |
 
-Percentages, bars, reset countdowns, and a theme-aware pacing marker. Adapts to narrow windows.
+The terminal screenshots show the OpenAI view. The Desktop session screenshot
+shows OpenCode Go with its three windows, while the Desktop Home card shows both
+providers.
+
+Percentages, bar or ring meters, reset countdowns, and a theme-aware pacing marker. Adapts to narrow windows.
 Supports OpenAI ChatGPT (5-hour and weekly) and OpenCode Go (5-hour, weekly, and monthly).
 
 ## Install
@@ -48,7 +55,12 @@ Add the absolute path printed by `pwd` to the `plugins` array in
 
 Keep your other plugin entries, but remove the GitHub entry for this plugin if
 you are switching to a local checkout. Point at the checkout directory, not
-`dist/tui.js`, so OpenCode loads both the server and TUI parts.
+`dist/tui.js`, so OpenCode loads the server, TUI, and Desktop parts.
+
+The same plugin entry covers both interfaces. The terminal UI loads it
+automatically. In OpenCode Desktop, open **Settings > Extensions > Plugins** and
+enable the plugin when asked. Desktop asks for the `server-rpc` capability so
+its window can call the quota method on the server.
 
 ## Sign in
 
@@ -72,8 +84,10 @@ OpenCode also works. If the workspace has no active Go subscription, the plugin
 reports that Go is not active instead of showing Go quota.
 
 The plugin writes no credentials or quota data to disk; OpenCode manages stored
-login credentials. Open the OpenCode TUI (or run `/reload` if it is already open).
-Once signed in, look for quota on the home screen and in the session footer.
+login credentials. Open the OpenCode TUI (or run `/reload` if it is already open),
+or enable the plugin in OpenCode Desktop. Once signed in, look for quota in the
+terminal home screen and session footer, or in the Desktop Home card and the meter
+above the composer input.
 
 ## Refresh, display, and privacy
 
@@ -83,18 +97,29 @@ Once signed in, look for quota on the home screen and in the session footer.
   update every minute.
 - Failed checks keep the last values visible and mark them with `~`. Retries wait at
   least five minutes, or longer if the provider sends a `Retry-After` response.
-- In a session, the footer shows the provider for the model in use first, then the
-  other provider when both fit. The home footer shows both providers when they fit.
-  Narrow layouts drop bars, shorten labels, tighten spacing, and then drop reset
-  countdowns. If both providers still cannot fit, the inactive provider is dropped.
-  Sessions hide quota when the active provider cannot fit. If the model in use has
-  no quota data, the session footer shows that provider's message instead of the
-  other provider's numbers.
+- In a terminal session, the footer shows the provider for the model in use first,
+  then the other provider when both fit. The home footer shows both providers when
+  they fit. Narrow layouts drop bars, shorten labels, tighten spacing, and then
+  drop reset countdowns. If both providers still cannot fit, the inactive provider
+  is dropped. Sessions hide quota when the active provider cannot fit. If the model
+  in use has no quota data, the session footer shows that provider's message instead
+  of the other provider's numbers.
+- In OpenCode Desktop, the Home card shows both providers, every quota window,
+  reset countdowns, and any sign-in or error message. Each window has a ring for
+  remaining quota and a tick for the on-pace level. The composer meter sits above
+  the input, aligned with the composer, and shows the model provider's windows as
+  slim bars with pacing ticks, window labels, percentages, and reset countdowns.
+  When the model provider is not OpenAI or OpenCode Go, the meter falls back to
+  the first connected provider and shows its name. Items wrap onto another line
+  when side panels narrow the dock. Hover cards explain remaining quota, reset
+  time, and pace in plain language. If the provider is not connected, its message
+  replaces the meter. The Home card includes a refresh button.
 - OpenAI shows 5-hour and weekly windows. OpenCode Go adds a monthly window. The
   monthly pacing marker approximates a 30-day cycle because a billing month is not a
   fixed length.
-- Bar markers use the theme's background color and help pace usage until reset.
-  Credentials come from OpenCode's integration API; OpenCode handles OAuth refresh.
+- Terminal bar markers use the theme's background color; Desktop bar and ring
+  ticks use the strong text color. Both help pace usage until reset. Credentials
+  come from OpenCode's integration API; OpenCode handles OAuth refresh.
 - OpenAI's usage endpoint and OpenCode's Go usage endpoint are undocumented or
   experimental and may change independently of OpenCode.
 
@@ -108,19 +133,26 @@ bun run format:check
 bun run build:tui
 ```
 
-OpenCode loads the package's server and TUI exports through its global plugin
-configuration. No publishing or install-time build is required.
+OpenCode loads the package's server, TUI, and Desktop exports through its global
+plugin configuration. No publishing or install-time build is required.
+
+The Desktop GUI part lives in `gui/` and targets the experimental GUI API
+(`@opencode/plugin/gui-experimental`, contract 1.22). Desktop loads
+`gui/plugin.toml` and `gui/init.ts` directly, so there is no build step for it.
+`bun run typecheck` checks both `src/` and `gui/`. For local Desktop checks, use
+a separate test setup instead of changing your global plugin entry.
 
 **After changing the TUI or shared sources, rebuild and commit `dist/tui.js`.**
 The TUI is precompiled with Solid because Git-installed packages live in
 `node_modules`, where OpenTUI skips runtime TSX compilation.
 
 No automated test suite is configured. Check rendering and behavior inside the
-OpenCode TUI.
+OpenCode TUI and OpenCode Desktop.
 
 ## For agents
 
-See [AGENTS.md](AGENTS.md) for local checks and the TUI bundle requirements.
+See [AGENTS.md](AGENTS.md) for local checks, Desktop GUI notes, and the TUI
+bundle requirements.
 
 ## License
 

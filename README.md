@@ -1,23 +1,23 @@
 # OpenCode Usage
 
 A small OpenCode V2 plugin showing **remaining ChatGPT and OpenCode Go quota**
-in the terminal UI and in OpenCode Desktop.
+in the OpenCode TUI and in OpenCode Desktop.
 
 Based on [opencode-quota](https://github.com/slkiser/opencode-quota). This
 version keeps the limits inline without adding a sidebar.
 
-The terminal UI shows quota in sessions and on the home screen. OpenCode Desktop
+The OpenCode TUI shows quota in sessions and on the home screen. OpenCode Desktop
 adds a quota card above the Home session list and a compact meter above the composer
 input. The screenshots below show both interfaces.
 
-| Interface    | Session                                                                                                            | Home                                                                   |
-| ------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| **Terminal** | ![ChatGPT quota in the session prompt footer](docs/images/session.png)                                             | ![ChatGPT quota in the home-screen status row](docs/images/home.png)   |
-| **Desktop**  | ![OpenCode Go quota meter with three windows and a hover card above the composer](docs/images/desktop-session.png) | ![Desktop usage card on the home screen](docs/images/desktop-home.png) |
+| Interface            | Session                                                                                                            | Home                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| **OpenCode TUI**     | ![OpenCode TUI quota in the session prompt footer](docs/images/session.png)                                        | ![OpenCode TUI quota in the home-screen status row](docs/images/home.png)       |
+| **OpenCode Desktop** | ![OpenCode Go quota meter with three windows and a hover card above the composer](docs/images/desktop-session.png) | ![OpenCode Desktop usage card on the home screen](docs/images/desktop-home.png) |
 
-The terminal screenshots show the OpenAI view. The Desktop session screenshot
-shows OpenCode Go with its three windows, while the Desktop Home card shows both
-providers.
+The OpenCode TUI screenshots show the OpenAI view. The OpenCode Desktop session
+screenshot shows OpenCode Go with its three windows, while the OpenCode Desktop
+Home card shows both providers.
 
 Percentages, bar or ring meters, reset countdowns, and a theme-aware pacing marker. Adapts to narrow windows.
 Supports OpenAI ChatGPT (5-hour and weekly) and OpenCode Go (5-hour, weekly, and monthly).
@@ -55,9 +55,10 @@ Add the absolute path printed by `pwd` to the `plugins` array in
 
 Keep your other plugin entries, but remove the GitHub entry for this plugin if
 you are switching to a local checkout. Point at the checkout directory, not
-`dist/tui.js`, so OpenCode loads the server, TUI, and Desktop parts.
+`dist/tui.js`, so OpenCode loads the server, OpenCode TUI, and OpenCode Desktop
+parts.
 
-The same plugin entry covers both interfaces. The terminal UI loads it
+The same plugin entry covers both interfaces. The OpenCode TUI loads it
 automatically. In OpenCode Desktop, open **Settings > Extensions > Plugins** and
 enable the plugin when asked. Desktop asks for the `server-rpc` capability so
 its window can call the quota method on the server.
@@ -86,8 +87,8 @@ reports that Go is not active instead of showing Go quota.
 The plugin writes no credentials or quota data to disk; OpenCode manages stored
 login credentials. Open the OpenCode TUI (or run `/reload` if it is already open),
 or enable the plugin in OpenCode Desktop. Once signed in, look for quota in the
-terminal home screen and session footer, or in the Desktop Home card and the meter
-above the composer input.
+OpenCode TUI home screen and session footer, or in the OpenCode Desktop Home card
+and the meter above the composer input.
 
 ## Refresh, display, and privacy
 
@@ -97,9 +98,9 @@ above the composer input.
   update every minute.
 - Failed checks keep the last values visible and mark them with `~`. Retries wait at
   least five minutes, or longer if the provider sends a `Retry-After` response.
-- In a terminal session, the footer shows the provider for the model in use first,
-  then the other provider when both fit. The home footer shows both providers when
-  they fit. Narrow layouts drop bars, shorten labels, tighten spacing, and then
+- In an OpenCode TUI session, the footer shows the provider for the model in use
+  first, then the other provider when both fit. The home footer shows both providers
+  when they fit. Narrow layouts drop bars, shorten labels, tighten spacing, and then
   drop reset countdowns. If both providers still cannot fit, the inactive provider
   is dropped. Sessions hide quota when the active provider cannot fit. If the model
   in use has no quota data, the session footer shows that provider's message instead
@@ -117,9 +118,9 @@ above the composer input.
 - OpenAI shows 5-hour and weekly windows. OpenCode Go adds a monthly window. The
   monthly pacing marker approximates a 30-day cycle because a billing month is not a
   fixed length.
-- Terminal bar markers use the theme's background color; Desktop bar and ring
-  ticks use the strong text color. Both help pace usage until reset. Credentials
-  come from OpenCode's integration API; OpenCode handles OAuth refresh.
+- OpenCode TUI bar markers use the theme's background color; OpenCode Desktop bar
+  and ring ticks use the strong text color. Both help pace usage until reset.
+  Credentials come from OpenCode's integration API; OpenCode handles OAuth refresh.
 - OpenAI's usage endpoint and OpenCode's Go usage endpoint are undocumented or
   experimental and may change independently of OpenCode.
 
@@ -133,17 +134,18 @@ bun run format:check
 bun run build:tui
 ```
 
-OpenCode loads the package's server, TUI, and Desktop exports through its global
-plugin configuration. No publishing or install-time build is required.
+OpenCode loads the package's server, OpenCode TUI, and OpenCode Desktop exports
+through its global plugin configuration. No publishing or install-time build is
+required.
 
-The Desktop GUI part lives in `gui/` and targets the experimental GUI API
-(`@opencode/plugin/gui-experimental`, contract 1.22). Desktop loads
+The OpenCode Desktop GUI part lives in `gui/` and targets the experimental GUI API
+(`@opencode/plugin/gui-experimental`, contract 1.22). OpenCode Desktop loads
 `gui/plugin.toml` and `gui/init.ts` directly, so there is no build step for it.
-`bun run typecheck` checks both `src/` and `gui/`. For local Desktop checks, use
-a separate test setup instead of changing your global plugin entry.
+`bun run typecheck` checks both `src/` and `gui/`. For local OpenCode Desktop checks,
+use a separate test setup instead of changing your global plugin entry.
 
-**After changing the TUI or shared sources, rebuild and commit `dist/tui.js`.**
-The TUI is precompiled with Solid because Git-installed packages live in
+**After changing the OpenCode TUI or shared sources, rebuild and commit `dist/tui.js`.**
+The OpenCode TUI is precompiled with Solid because Git-installed packages live in
 `node_modules`, where OpenTUI skips runtime TSX compilation.
 
 No automated test suite is configured. Check rendering and behavior inside the
@@ -151,8 +153,8 @@ OpenCode TUI and OpenCode Desktop.
 
 ## For agents
 
-See [AGENTS.md](AGENTS.md) for local checks, Desktop GUI notes, and the TUI
-bundle requirements.
+See [AGENTS.md](AGENTS.md) for local checks, OpenCode Desktop GUI notes, and the
+OpenCode TUI bundle requirements.
 
 ## License
 
